@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>점심 추천 슬롯 v5</title>
+<style>
+body{
+  margin:0;
+  height:100vh;
+  background:linear-gradient(180deg,#1b1f3b,#0b0d18);
+  font-family:Pretendard,sans-serif;
+  color:#fff;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  overflow:hidden;
+}
+#app{
+  width:960px;
+  padding:30px;
+  background:rgba(0,0,0,.45);
+  border-radius:24px;
+  box-shadow:0 0 60px rgba(0,0,0,.7);
+  text-align:center;
+}
+button{
+  padding:10px 22px;
+  margin:6px;
+  border:none;
+  border-radius:12px;
+  font-size:16px;
+  cursor:pointer;
+  background:#3b82f6;
+  color:white;
+}
+#slot-container{
+  margin:30px 0;
+  height:90px;
+  overflow:hidden;
+  border-radius:18px;
+  background:linear-gradient(180deg,#2a2a2a,#111);
+  position:relative;
+}
+#slot{
+  position:absolute;
+  display:flex;
+  align-items:center;
+  height:100%;
+  will-change:transform;
+}
+.item{
+  min-width:180px;
+  font-size:26px;
+  opacity:1;
+  transition:.25s;
+  text-align:center;
+}
+.selected{
+  transform:scale(1.35);
+  color:#ffd54f;
+  font-weight:800;
+  opacity:1;
+}
+.dim{opacity:.4}
+#result{margin-top:15px}
+#food-name{font-size:26px;font-weight:700}
+#food-info{font-size:15px;margin-top:6px}
+#allergy{font-size:12px;opacity:.6}
+canvas{
+  position:absolute;
+  left:0;
+  top:0;
+  pointer-events:none;
+}
+</style>
+</head>
+<body>
+<canvas id="fx"></canvas>
+<div id="app">
+<h1>🎰 오늘 점심 뭐 먹지?</h1>
+<div>
+<button onclick="setCategory('전체')">전체</button>
+<button onclick="setCategory('한식')">한식</button>
+<button onclick="setCategory('중식')">중식</button>
+<button onclick="setCategory('양식')">양식</button>
+<button onclick="setCategory('일식')">일식</button>
+</div>
+<div id="slot-container">
+<div id="slot"></div>
+</div>
+<button onclick="start()">START</button>
+<div id="result">
+<div id="food-name"></div>
+<div id="food-info"></div>
+<div id="allergy"></div>
+</div>
+</div>
+
+<script>
+// 메뉴 데이터
+const menuData={
+한식:[["김치찌개","김치,돼지고기","끓이기","대두"],["된장찌개","된장,채소","끓이기","대두"],["제육볶음","돼지고기","볶기","돼지고기"],["불고기","소고기","굽기","없음"],["비빔밥","채소,고추장","비비기","대두"],["삼겹살","돼지고기","굽기","돼지고기"],["순두부찌개","순두부","끓이기","대두"],["감자탕","돼지고기","끓이기","없음"],["칼국수","면","끓이기","밀"],["냉면","면,육수","삶기","밀"],["오므라이스","계란,밥","볶기","계란"],["김밥","밥,김","말기","없음"]],
+중식:[["짜장면","면,춘장","볶기","밀,대두"],["짬뽕","면,해물","끓이기","밀,해산물"],["탕수육","돼지고기","튀기기","돼지고기"],["마파두부","두부","볶기","대두"],["볶음밥","밥,계란","볶기","계란"],["유산슬","해물","볶기","해산물"],["깐풍기","닭고기","튀기기","없음"],["양장피","채소","무침","없음"],["멘보샤","새우,빵","튀기기","밀,해산물"],["마라탕","고기,채소","끓이기","없음"],["마라샹궈","채소,고기","볶기","없음"],["우육면","소고기,면","끓이기","밀"]],
+양식:[["파스타","면,소스","삶기","밀"],["피자","치즈,도우","굽기","밀,유제품"],["스테이크","소고기","굽기","없음"],["리조또","쌀,치즈","끓이기","유제품"],["햄버거","빵,고기","굽기","밀"],["샐러드","채소","섞기","없음"],["라자냐","면,치즈","굽기","밀,유제품"],["감바스","새우,마늘","굽기","해산물"],["수프","채소","끓이기","없음"],["오믈렛","계란","굽기","계란"],["브리또","또띠아","말기","밀"],["토스트","빵","굽기","밀"]],
+일식:[["라멘","면,육수","끓이기","밀"],["초밥","생선,밥","조립","해산물"],["우동","면","끓이기","밀"],["돈카츠","돼지고기","튀기기","돼지고기"],["오야코동","닭,계란","끓이기","계란"],["가라아게","닭고기","튀기기","없음"],["규동","소고기","볶기","없음"],["타코야끼","문어","굽기","해산물"],["야끼소바","면","볶기","밀"],["텐동","튀김","튀기기","없음"],["샤브샤브","고기","데치기","없음"],["카레","카레루","끓이기","없음"]]
+};
+
+let current="전체",menus=[],slot=document.getElementById("slot"),x=0,speed=0,target=null,raf=null;
+
+// 카테고리 선택
+function setCategory(c){current=c;}
+
+// DOM 슬롯 생성
+function build(){
+  slot.innerHTML="";
+  menus.forEach(m=>{
+    const d=document.createElement("div");
+    d.className="item";
+    d.textContent=m[0];
+    slot.appendChild(d);
+  });
+}
+
+// 시작
+function start(){
+  cancelAnimationFrame(raf);
+  menus=[];
+  if(current==="전체") Object.values(menuData).forEach(c=>menus.push(...c));
+  else menus=[...menuData[current]];
+
+  target = menus[Math.floor(Math.random()*menus.length)];
+  
+  build();
+  document.querySelectorAll(".item").forEach(i=>i.classList.remove("selected","dim"));
+
+  // 목표 index 계산
+  const targetItem=document.querySelectorAll(".item")[menus.indexOf(target)];
+  const rect = targetItem.getBoundingClientRect();
+  const containerCenter = window.innerWidth/2;
+  const targetX = x + (containerCenter - (rect.left + rect.width/2));
+
+  speed=30; // 초기 속도
+  animate(targetX);
+}
+
+// animate: 목표 x까지 자연스럽게 감속
+function animate(targetX){
+  raf=requestAnimationFrame(()=>animate(targetX));
+  const dx = targetX - x;
+  const friction = 0.05; // 감속 계수
+  speed += dx*friction;
+  x += speed*0.1; // 이동
+  slot.style.transform=`translateX(${x}px)`;
+
+  if(Math.abs(dx)<1 && Math.abs(speed)<0.5){
+    cancelAnimationFrame(raf);
+    finalize();
+  }else{
+    speed*=0.95;
+  }
+}
+
+// 최종 선택
+function finalize(){
+  const items=document.querySelectorAll(".item");
+  const targetItem=[...items].find(i=>i.textContent===target[0]);
+  items.forEach(i=>i.classList.add("dim"));
+  targetItem.classList.remove("dim");
+  targetItem.classList.add("selected");
+
+  const cat = current==="전체"? Object.keys(menuData).find(k=>menuData[k].includes(target)) : current;
+
+  document.getElementById("food-name").textContent="👉 "+target[0];
+  document.getElementById("food-info").textContent=`🍴 ${cat} | 🧂 ${target[1]} | 🔥 ${target[2]}`;
+  document.getElementById("allergy").textContent="⚠ 알레르기: "+target[3];
+
+  firework();
+}
+
+// 폭죽
+function firework(){
+  const c=document.getElementById("fx");
+  c.width=innerWidth;c.height=innerHeight;
+  const ctx=c.getContext("2d");
+  let p=[];
+  for(let i=0;i<120;i++){
+    const angle=Math.random()*2*Math.PI;
+    const speed=Math.random()*6+3;
+    p.push({x:innerWidth/2,y:innerHeight/2,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,r:Math.random()*3+2});
+  }
+  (function loop(){
+    ctx.clearRect(0,0,c.width,c.height);
+    p.forEach(o=>{
+      o.vy+=0.15;
+      o.x+=o.vx;
+      o.y+=o.vy;
+      ctx.fillStyle="hsl("+Math.random()*360+",100%,60%)";
+      ctx.beginPath();
+      ctx.arc(o.x,o.y,o.r,0,7);
+      ctx.fill();
+    });
+    p=p.filter(o=>o.y<c.height);
+    if(p.length) requestAnimationFrame(loop);
+  })();
+}
+</script>
+</body>
+</html>
